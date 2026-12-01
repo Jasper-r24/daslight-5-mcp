@@ -1,0 +1,7 @@
+.venv/
+backups/
+__pycache__/
+*.pyc
+*.dvc
+*.bak
+.mcp.json
