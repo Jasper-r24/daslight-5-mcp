@@ -1,19 +1,21 @@
+[Deutsch](README.de.md) | **English**
+
 # Daslight 5 MCP
 
-MCP-Server, mit dem Claude (Claude Code / Claude Desktop) **Daslight 5** programmieren, sehen und live steuern kann:
-Projekte (.dvc) lesen und ändern, Szenen, Step-Szenen, Effekte (FX-Generatoren), Superszenen mit Audio,
-MIDI-/OSC-Mappings, Screenshots und Live-Trigger per OSC.
+A Model Context Protocol (MCP) server that lets Claude (Claude Code / Claude Desktop) program, inspect and live-control **Daslight 5**, the DMX lighting software, on Windows:
+read and edit projects (.dvc), scenes, step scenes, effects (FX generators), super scenes with audio,
+MIDI/OSC mappings, screenshots and live triggers via OSC.
 
-*A Model Context Protocol server that lets Claude read, program and live-control Daslight 5 (DMX lighting software) on Windows. Docs are in German.*
+The server's tool descriptions and messages are in English. German inputs (e.g. color names like `rot`/`blau`, channel aliases like `farbe`) are still accepted.
 
-> Inoffizielles Projekt, nicht von Nicolaudie/Daslight. Das .dvc-Format wurde durch Ausprobieren ermittelt –
-> vor jeder Änderung legt der Server ein Backup an. Benutzung auf eigene Verantwortung.
+> Unofficial project, not affiliated with Nicolaudie/Daslight. The .dvc format was worked out by trial and error –
+> the server creates a backup before every change. Use at your own risk.
 
-## Voraussetzungen
-- Windows 10/11 mit **Daslight 5** (für Live-Funktionen; Dateien bearbeiten geht auch ohne laufendes Daslight)
-- **Python 3.10+** (`winget install Python.Python.3.11`)
-- **Claude Code** (CLI oder Desktop-App) oder ein anderer MCP-Client
-- Für Live-Steuerung: in Daslight *Einstellungen → OSC* den OSC-Eingang aktivieren
+## Requirements
+- Windows 10/11 with **Daslight 5** (for the live functions; editing files also works without a running Daslight)
+- **Python 3.10+** (`winget install Python.Python.3.13`)
+- **Claude Code** (CLI or desktop app) or another MCP client
+- For live control: enable the OSC input in Daslight under *Settings → OSC*
 
 ## Installation
 ```powershell
@@ -21,19 +23,19 @@ git clone https://github.com/Jasper-r24/daslight-5-mcp.git
 cd daslight-5-mcp
 .\setup.ps1
 ```
-`setup.ps1` legt eine Python-Umgebung (`.venv`) an, installiert die Pakete, meldet den Server in Claude Code für
-alle Ordner an (`claude mcp add -s user daslight …`) und prüft, ob Daslight gefunden wird. Danach Claude Code neu starten.
+`setup.ps1` creates a Python environment (`.venv`), installs the packages, registers the server in Claude Code for
+all folders (`claude mcp add -s user daslight …`) and checks whether Daslight is found. Then restart Claude Code.
 
-Optionen:
-| Parameter | Zweck |
+Options:
+| Parameter | Purpose |
 |---|---|
-| `-UserRules "C:\…\regeln.md"` | Eigene feste Regeln (Text/Markdown), die Claude bei jeder Nutzung des Servers bekommt |
-| `-ProjectDirs "D:\Shows;E:\Licht"` | Zusätzliche Ordner mit .dvc-Projekten |
-| `-DaslightDir "D:\Daslight 5"` | Daslight-Ordner, falls er nicht automatisch gefunden wird |
+| `-UserRules "C:\…\rules.md"` | Your own fixed rules (text/Markdown) that Claude receives every time it uses the server |
+| `-ProjectDirs "D:\Shows;E:\Lighting"` | Additional folders containing .dvc projects |
+| `-DaslightDir "D:\Daslight 5"` | Daslight folder, if it is not found automatically |
 
-Aktualisieren: `.\update.ps1` (git pull + Pakete), danach Claude Code neu starten.
+Update: `.\update.ps1` (git pull + packages), then restart Claude Code.
 
-Manuelle Anmeldung (andere Clients), z.B. in `claude_desktop_config.json`:
+Manual registration (other clients), e.g. in `claude_desktop_config.json`:
 ```json
 {
   "mcpServers": {
@@ -46,79 +48,85 @@ Manuelle Anmeldung (andere Clients), z.B. in `claude_desktop_config.json`:
 }
 ```
 
-### Umgebungsvariablen
-| Variable | Standard | Bedeutung |
+VS Code (GitHub Copilot): after `setup.ps1`, import the server into your user profile with
+```powershell
+code --add-mcp '{\"name\":\"daslight\",\"type\":\"stdio\",\"command\":\"C:\\…\\daslight-5-mcp\\.venv\\Scripts\\python.exe\",\"args\":[\"C:\\…\\daslight-5-mcp\\run_server.py\"],\"env\":{\"PYTHONIOENCODING\":\"utf-8\"}}'
+```
+(or add the same entry under `servers` in `mcp.json`). If PowerShell blocks the script, run `powershell -ExecutionPolicy Bypass -File .\setup.ps1`.
+
+### Environment variables
+| Variable | Default | Meaning |
 |---|---|---|
-| `DASLIGHT_DIR` | automatisch (Registry, `C:\Daslight 5\…`, Programme) | Daslight-Installationsordner (`Daslight 5.exe`, `_global.ini`) |
-| `DASLIGHT_PROJECT_DIRS` | – | Zusätzliche Projektordner (`;`-getrennt). Immer durchsucht: Dokumente\Daslight 5, Desktop (auch OneDrive) und Daslights „zuletzt geöffnet“ |
-| `DASLIGHT_USER_RULES` | – | Datei mit eigenen Regeln, wird an die Server-Anweisungen angehängt |
-| `DASLIGHT_BACKUP_DIR` | `backups\` im Repo | Ablage der automatischen Backups |
-| `DASLIGHT_OSC_HOST` / `DASLIGHT_OSC_PORT` | `127.0.0.1` / aus `_global.ini` | OSC-Ziel |
+| `DASLIGHT_DIR` | automatic (registry, `C:\Daslight 5\…`, Program Files) | Daslight installation folder (`Daslight 5.exe`, `_global.ini`) |
+| `DASLIGHT_PROJECT_DIRS` | – | Additional project folders (`;`-separated). Always searched: Documents\Daslight 5, Desktop (including OneDrive) and Daslight's "recently opened" list |
+| `DASLIGHT_USER_RULES` | – | File with your own rules, appended to the server instructions |
+| `DASLIGHT_BACKUP_DIR` | `backups\` in the repo | Location of the automatic backups |
+| `DASLIGHT_OSC_HOST` / `DASLIGHT_OSC_PORT` | `127.0.0.1` / from `_global.ini` | OSC target |
 
-## Was er kann
+## What it can do
 
-| Bereich | Tools |
+| Area | Tools |
 |---|---|
-| Überblick | `daslight_status`, `list_projects`, `project_overview`, `list_fixtures`, `fixture_details`, `list_groups`, `get_scene`, `dmx_address_map` |
-| Szenen | `create_bank`, `rename_bank`, `delete_bank`, `create_scene`, `update_scene`, `create_step_scene`, `duplicate_scene`, `move_scene`, `delete_scene` |
-| Effekte | `fx_catalog`, `create_fx_scene`, `add_fx_to_scene`, `update_fx`, `create_move_scene` (Move FX für Moving Heads) |
-| Shows | `create_super_scene` (Timeline mit Szenen-Blöcken und Audio) |
+| Overview | `daslight_status`, `list_projects`, `project_overview`, `list_fixtures`, `fixture_details`, `list_groups`, `get_scene`, `dmx_address_map` |
+| Scenes | `create_bank`, `rename_bank`, `delete_bank`, `create_scene`, `update_scene`, `create_step_scene`, `duplicate_scene`, `move_scene`, `delete_scene` |
+| Effects | `fx_catalog`, `create_fx_scene`, `add_fx_to_scene`, `update_fx`, `create_move_scene` (Move FX for moving heads) |
+| Shows | `create_super_scene` (timeline with scene blocks and audio) |
 | Theater | `create_step_scene(go_cues=true)`, `press_go`, `build_go_fades`, `go_fade_recipe` |
-| Gruppen / Patch | `create_group`, `update_group`, `list_fixture_types`, `add_fixtures`, `edit_fixture`, `remove_fixture` |
-| Mappings | `list_mappings`, `map_scenes_to_osc`, `map_scene` (Tastatur/MIDI/OSC), `map_action` (GO, BPM-Tap, Scene Dimmer …), `remove_mappings` |
+| Groups / patch | `create_group`, `update_group`, `list_fixture_types`, `add_fixtures`, `edit_fixture`, `remove_fixture` |
+| Mappings | `list_mappings`, `map_scenes_to_osc`, `map_scene` (keyboard/MIDI/OSC), `map_action` (GO, BPM tap, Scene Dimmer …), `remove_mappings` |
 | Live | `screenshot_daslight`, `open_in_daslight`, `reload_in_daslight`, `save_in_daslight`, `trigger_scene`, `osc_send` |
-| Sicherheit | `list_backups`, `restore_backup` – vor jeder Änderung wird automatisch ein Backup angelegt |
+| Safety | `list_backups`, `restore_backup` – a backup is created automatically before every change |
 
-Werte-Angaben (z. B. bei `create_scene`):
+Value specifications (e.g. for `create_scene`):
 
 ```json
 {
-  "Bühne":        {"dimmer": "80%"},
-  "Fluter":       {"color": "orange", "dimmer": 255},
+  "Stage":        {"dimmer": "80%"},
+  "Floodlight":   {"color": "orange", "dimmer": 255},
   "#16-19":       {"pan": 128, "tilt": 60, "Color Wheel": "Red", "gobo": "Gobo 3"},
   "1.217":        {"white": 255}
 }
 ```
 
-- Fixture-Referenz: `#3`, `#3-6`, `1.25` (Universum.Adresse), Gruppenname, Fixture-Name, `*`
-- Kanal: Kanalname aus Daslight oder Alias (`dimmer`, `red`, `green`, `blue`, `white`, `amber`, `uv`, `pan`, `tilt`, `zoom`, `focus`, `shutter`, `colorwheel`, `gobo`, …) oder `color` mit `#RRGGBB`/Farbname
-- Wert: `0–255`, `"50%"`, Presetname (`"Shutter open"`, `"Red"`), `"off"` = Kanal aus der Szene nehmen
-- Wird ein Dimmer gesetzt, öffnet der Server den Shutter automatisch (sonst bleiben Spots/Moving Heads dunkel)
-- Standards: Szenen loopen endlos; Szenen mit „strob“ im Szenen- oder Banknamen werden Flash-Buttons
+- Fixture reference: `#3`, `#3-6`, `1.25` (universe.address), group name, fixture name, `*`
+- Channel: channel name from Daslight or an alias (`dimmer`, `red`, `green`, `blue`, `white`, `amber`, `uv`, `pan`, `tilt`, `zoom`, `focus`, `shutter`, `colorwheel`, `gobo`, …) or `color` with `#RRGGBB`/color name
+- Value: `0–255`, `"50%"`, preset name (`"Shutter open"`, `"Red"`), `"off"` = remove the channel from the scene
+- When a dimmer is set, the server opens the shutter automatically (otherwise spots/moving heads stay dark)
+- Defaults: scenes loop endlessly; scenes with "strob" in the scene or bank name (e.g. "strobe") become flash buttons
 
-## Ablauf
+## Workflow
 
-1. Ungespeicherte Änderungen in Daslight mit `save_in_daslight` sichern.
-2. Projekt per Tools ändern (Datei wird direkt bearbeitet, Backup wird angelegt).
-3. `reload_in_daslight` (schließt Daslight **ohne zu speichern** und öffnet das Projekt neu).
-4. `screenshot_daslight` zum Kontrollieren, `trigger_scene` zum Live-Schalten.
+1. Save any unsaved changes in Daslight with `save_in_daslight`.
+2. Change the project using the tools (the file is edited directly, a backup is created).
+3. `reload_in_daslight` (closes Daslight **without saving** and reopens the project).
+4. `screenshot_daslight` to check the result, `trigger_scene` to switch scenes live.
 
-> Daslight hält das Projekt im Speicher. Wird nach einer Dateiänderung in Daslight gespeichert, überschreibt es
-> die Änderungen. Darum nach Änderungen immer neu laden statt in Daslight zu speichern.
+> Daslight keeps the project in memory. If you save in Daslight after a file change, it overwrites
+> the changes. So always reload after making changes instead of saving in Daslight.
 
-## Live-Steuerung per OSC
+## Live control via OSC
 
-`map_scenes_to_osc` legt für jede Szene ein OSC-Mapping `/dl/<Bank>/<Szene>` an. Daslight empfängt OSC auf dem
-Port aus *Einstellungen → OSC* (aus `_global.ini` gelesen). `trigger_scene` schickt die passende Nachricht.
-Szenen in derselben Bank schließen sich gegenseitig aus (Daslight-Verhalten).
+`map_scenes_to_osc` creates an OSC mapping `/dl/<Bank>/<Scene>` for every scene. Daslight receives OSC on the
+port from *Settings → OSC* (read from `_global.ini`). `trigger_scene` sends the matching message.
+Scenes in the same bank are mutually exclusive (Daslight behavior).
 
-## Dateiformat (reverse engineered)
+## File format (reverse engineered)
 
-- `.dvc` = XML. Patch (`<PATCHS DATA>`) = base64 + Qt-qCompress (4 Byte Länge + zlib) mit eingebetteter Fixture-Bibliothek.
-- `FIXTUREDATA` = base64(zlib) aus `uint16 N, int16[N] DMX (-1 = leer), uint32 Beams, je Beam 13×float16 + 1 Byte`.
-- Zeiten (Fade, Step-Wartezeit) in **1/25 s**, Effekt- und Timeline-Zeiten in ms. `TARGETINDEX` einer Szenen-Aktion = Bank×1000 + Szene.
-- Mapping-Typen: 0 Tastatur, 1 MIDI (`status:kanal:note:wert:Gerät`), 2 Touch, 3 OSC (`/adresse:wert`), 5 Interface-Taste.
-- Effekt-Racks: 2 Color FX, 3 Chaser, 4 Move FX, 5 Color Mappings, 6 Mappings, 7 Value FX, 8 Curve FX – IDs und Parameter in `daslight_mcp/fx.py`.
-  **Falsche Effekt-IDs lassen Daslight beim Laden abstürzen** – nur Einträge aus `fx_catalog` verwenden.
-- Die Daslight-Bibliothek (`ScanLibrary/*.ssl2`) ist verschlüsselt. Neue Gerätetypen einmal in Daslight patchen,
-  danach kann der Server sie (aus jedem Projekt) weiterverwenden.
+- `.dvc` = XML. The patch (`<PATCHS DATA>`) = base64 + Qt qCompress (4-byte length + zlib) with an embedded fixture library.
+- `FIXTUREDATA` = base64(zlib) of `uint16 N, int16[N] DMX (-1 = empty), uint32 beams, per beam 13×float16 + 1 byte`.
+- Times (fade, step wait time) are in **1/25 s**, effect and timeline times in ms. The `TARGETINDEX` of a scene action = bank×1000 + scene.
+- Mapping types: 0 keyboard, 1 MIDI (`status:channel:note:value:device`), 2 touch, 3 OSC (`/address:value`), 5 interface button.
+- Effect racks: 2 Color FX, 3 Chaser, 4 Move FX, 5 Color Mappings, 6 Mappings, 7 Value FX, 8 Curve FX – IDs and parameters in `daslight_mcp/fx.py`.
+  **Wrong effect IDs make Daslight crash on load** – only use entries from `fx_catalog`.
+- Daslight's library (`ScanLibrary/*.ssl2`) is encrypted. Patch new fixture types in Daslight once,
+  after which the server can reuse them (from any project).
 
 ## Tests
 
-`tests/check_roundtrip.py` (alle gefundenen Projekte verlustfrei neu schreiben, nur in einen Temp-Ordner),
-`tests/check_codec.py`, `tests/mcp_handshake.py` (startet den Server wie Claude Code). Aus dem Repo-Ordner starten:
+`tests/check_roundtrip.py` (rewrites all projects found without loss, only into a temp folder),
+`tests/check_codec.py`, `tests/mcp_handshake.py` (starts the server the way Claude Code does). Run from the repo folder:
 `.venv\Scripts\python tests\mcp_handshake.py`
 
-## Lizenz
+## License
 
 MIT

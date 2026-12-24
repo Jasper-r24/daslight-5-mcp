@@ -2,7 +2,7 @@ import base64, glob, sys, zlib, collections, struct
 sys.path.insert(0, ".")
 from daslight_mcp.dvc import Project, decode_fixture_data, encode_fixture_data
 from daslight_mcp.server import _all_project_files
-files = [str(p) for p in _all_project_files()]  # Standardordner + DASLIGHT_PROJECT_DIRS
+files = [str(p) for p in _all_project_files()]  # default folders + DASLIGHT_PROJECT_DIRS
 def beams(raw,n):
     t=raw[2+2*n:]; nb=struct.unpack(">I",t[:4])[0]
     return [(tuple(round(x,3) for x in struct.unpack(">13e",t[4+27*i:4+27*i+26])),t[4+27*i+26]) for i in range(nb)]

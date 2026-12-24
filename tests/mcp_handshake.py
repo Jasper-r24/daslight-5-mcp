@@ -1,4 +1,4 @@
-"""Startet den Server wie Claude Code (stdio) und ruft ein paar Tools auf."""
+"""Starts the server like Claude Code does (stdio) and calls a few tools."""
 import asyncio, os, sys
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
