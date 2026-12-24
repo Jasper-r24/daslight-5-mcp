@@ -1399,7 +1399,7 @@ def _fill_for_fades(pr: Project, vals: list[dict]) -> int:
 
 
 @mcp.tool()
-def build_go_fades(project: str | None = None, bank: str = "Scenes", scene: str | None = None,
+def build_go_fades(project: str | None = None, bank: str = "Szenen", scene: str | None = None,
                    default_fade: float | None = None, fill: bool = True) -> str:
     """Align GO cue scenes (Beat Go, theater) with REAL Daslight fades – the number of steps stays the same.
 
