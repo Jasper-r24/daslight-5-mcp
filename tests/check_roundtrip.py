@@ -1,10 +1,10 @@
-"""Lädt jedes gefundene Projekt, speichert es unverändert in einen Temp-Ordner und vergleicht den Inhalt."""
+"""Loads every project found, saves it unchanged to a temp folder and compares the content."""
 import glob, sys, tempfile, shutil
 from pathlib import Path
 sys.path.insert(0, ".")
 from daslight_mcp.dvc import Project
 from daslight_mcp.server import _all_project_files
-files = [str(p) for p in _all_project_files()]  # Standardordner + DASLIGHT_PROJECT_DIRS
+files = [str(p) for p in _all_project_files()]  # default folders + DASLIGHT_PROJECT_DIRS
 tmp = Path(tempfile.mkdtemp())
 def sig(p):
     return ([(f.uid, f.address, f.universe, f.ftype.library_name) for f in p.fixtures],
@@ -15,10 +15,10 @@ for fn in files:
     a = Project(fn)
     t = tmp / Path(fn).name
     shutil.copy(fn, t)
-    a._patch_dirty = True  # Patch-Neukodierung mittesten
+    a._patch_dirty = True  # also test re-encoding of the patch
     a.save(t)
     b = Project(t)
     if sig(a) == sig(b): ok += 1
-    else: print("ABWEICHUNG", fn)
-print(f"{ok}/{len(files)} Projekte verlustfrei neu geschrieben")
+    else: print("MISMATCH", fn)
+print(f"{ok}/{len(files)} projects rewritten losslessly")
 shutil.rmtree(tmp)

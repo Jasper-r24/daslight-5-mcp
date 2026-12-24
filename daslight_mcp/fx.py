@@ -1,25 +1,25 @@
-"""Daslight-5-Effektgeneratoren (FX-Racks) – Katalog und Bausteine.
+"""Daslight 5 effect generators (FX racks) – catalog and building blocks.
 
-Alles hier ist am echten Daslight 5 (5.0.6) gelernt (2026-11-11, Test-Show "FX Testlabor" auf dem Desktop):
-Effekte in der UI angelegt, gespeichert und die Datei gelesen; gültige Effekt-IDs per Lade-Test
-ermittelt (eine ungültige ID lässt Daslight beim Laden ABSTÜRZEN – deshalb nur IDs aus diesem Katalog schreiben).
+Everything here was learned from the real Daslight 5 (5.0.6) (2026-11-11, test show "FX Testlabor" on the desktop):
+effects created in the UI, saved, and the file read back; valid effect IDs determined by load tests
+(an invalid ID makes Daslight CRASH on load – so only write IDs from this catalog).
 
-Rack-Aufbau in der .dvc:
+Rack structure in the .dvc:
   <RACK EXPAND_RACK TYPE=<rack>>
-    <EFFECT TYPE=<effect_type> ID=<effekt> DURATION=5000>
-      <PARAMS NB> <PARAM TYPE=<ptyp> ID=<pid> VAL/> ... </PARAMS>
+    <EFFECT TYPE=<effect_type> ID=<effect> DURATION=5000>
+      <PARAMS NB> <PARAM TYPE=<ptype> ID=<pid> VAL/> ... </PARAMS>
     </EFFECT>
     [<PRESETS> <PRESET SSLFIXTURE SSLCHANNEL SSLPRESET MIN MAX> <BEAMS>…</BEAMS></PRESET> </PRESETS>]  ("Features")
-    [<MAPPING NAME="Rectangle" … X Y SX SY ANGLE/>]                                       (nur Mapping-Racks)
+    [<MAPPING NAME="Rectangle" … X Y SX SY ANGLE/>]                                       (mapping racks only)
     <BEAMS NB> <BEAM FIXTURE BEAMID IDSELECTION/> … </BEAMS>
   </RACK>
 
-PARAM TYPE: 0 = Ganzzahl, 1 = Kommazahl, 2 = Schalter (0/1), 4 = Farbliste (COLORS), 5 = Punkte (POINTS),
-6 = Auswahl (Transform: 0 None, 1 Vertical symmetry).
-Farben in COLORS: "R/G/B/0/0/0/0/0/1/1/1/1/0/0/0/0/0/1" (R,G,B 0..1).
+PARAM TYPE: 0 = integer, 1 = decimal, 2 = switch (0/1), 4 = color list (COLORS), 5 = points (POINTS),
+6 = choice (Transform: 0 None, 1 Vertical symmetry).
+Colors in COLORS: "R/G/B/0/0/0/0/0/1/1/1/1/0/0/0/0/0/1" (R,G,B 0..1).
 
-Zeitbasis: DURATION ist immer 5000 ms (so speichert Daslight jeden Effekt); das Tempo regelt man über
-"rate" (Curve FX: Wellen pro Zyklus) und das Szenen-Attribut SPEED (0.5 = normal, höher = schneller).
+Time base: DURATION is always 5000 ms (that is how Daslight saves every effect); the tempo is controlled via
+"rate" (Curve FX: waves per cycle) and the scene attribute SPEED (0.5 = normal, higher = faster).
 """
 from __future__ import annotations
 
@@ -27,25 +27,25 @@ import uuid
 import xml.etree.ElementTree as ET
 from typing import Any
 
-# --------------------------------------------------------------------------- Generatoren
-# key: (Rack-TYPE, EFFECT-TYPE, Beschreibung)
+# --------------------------------------------------------------------------- Generators
+# key: (rack TYPE, EFFECT TYPE, description)
 GENERATORS = {
-    "color":       (2, 2, "COLOR FX – Pixel-Farbeffekte über die Beams (Reihenfolge = Auswahl-Reihenfolge)"),
-    "chaser":      (3, 6, "CHASER FX – Lauflicht: n Pixel an, läuft über die Beams; steuert die Features"),
-    "move":        (4, 4, "MOVE FX – Pan/Tilt-Bahnen für Moving Heads"),
-    "color_map":   (5, 3, "COLOR MAPPINGS – Farbeffekt über die 2D-Positionen (Rechteck im 2D-Plan)"),
-    "mapping":     (6, 8, "MAPPINGS – Werteffekt über die 2D-Positionen, steuert Features"),
-    "value":       (7, 7, "VALUE FX – Pixel-Effekte als Helligkeits-/Wertverlauf, steuert Features"),
-    "curve":       (8, 5, "CURVE FX – Wellenform (Sinus, Rampe, Strobe …) auf Features, Phasing über Beams"),
+    "color":       (2, 2, "COLOR FX – pixel color effects across the beams (order = selection order)"),
+    "chaser":      (3, 6, "CHASER FX – chaser: n pixels on, runs across the beams; drives the features"),
+    "move":        (4, 4, "MOVE FX – pan/tilt paths for moving heads"),
+    "color_map":   (5, 3, "COLOR MAPPINGS – color effect across the 2D positions (rectangle in the 2D plan)"),
+    "mapping":     (6, 8, "MAPPINGS – value effect across the 2D positions, drives features"),
+    "value":       (7, 7, "VALUE FX – pixel effects as brightness/value gradient, drives features"),
+    "curve":       (8, 5, "CURVE FX – waveform (sine, ramp, strobe …) on features, phasing across beams"),
 }
 
-_PAL = ("palette", 1, 4, None)          # Farben/Werte
+_PAL = ("palette", 1, 4, None)          # colors/values
 _GRAY = ("grayscale", 2, 2, 0)
 _TRANS = ("transform", 3, 6, 0)
 _ROT = ("rotation", 4, 0, 0)
 
-# Effekt-spezifische Parameter der Pixel-Effekte (gleich für Color FX / Value FX / Mappings).
-# (Name, PARAM-ID, PARAM-TYPE, Standard)
+# Effect-specific parameters of the pixel effects (same for Color FX / Value FX / Mappings).
+# (name, PARAM ID, PARAM TYPE, default)
 PIXEL_PARAMS: dict[str, list[tuple]] = {
     "burst":        [("color_width", 10, 0, 50), ("gradient", 11, 1, 1.0)],
     "knight_rider": [("size", 10, 0, 1), ("one_way", 11, 2, 0), ("fading", 12, 2, 1), ("go_outside", 13, 2, 0),
@@ -61,10 +61,10 @@ PIXEL_PARAMS: dict[str, list[tuple]] = {
     "sweep":        [("direction_change", 10, 2, 0)],
 }
 
-# Effekt-IDs je Generator (per Lade-Test gegen Daslight 5.0.6 geprüft – andere IDs bringen Daslight zum Absturz)
+# Effect IDs per generator (verified by load test against Daslight 5.0.6 – other IDs crash Daslight)
 COLOR_IDS = {"burst": 121, "knight_rider": 127, "perlin": 128, "plasma": 129, "rainbow": 130,
              "random_fill": 131, "sparkle": 133, "sweep": 134}
-# Value FX: gültig 621–628 in der Reihenfolge der Daslight-Liste (621 = Rainbow geprüft)
+# Value FX: valid 621–628 in the order of the Daslight list (621 = Rainbow verified)
 VALUE_IDS = {"rainbow": 621, "burst": 622, "plasma": 623, "knight_rider": 624, "sweep": 625, "sparkle": 626,
              "random_fill": 627, "perlin": 628}
 CURVE_IDS = {"inverse_ramp": 3, "pulse": 4, "ramp": 5, "random": 6, "sinus": 7, "sinus3": 8, "square": 9,
@@ -77,20 +77,20 @@ COLOR_MAP_IDS = {"rainbow": 36}
 CURVE_PARAMS = [("rate", 1, 0, 2), ("size", 2, 1, 1.0), ("phase", 3, 1, 0.0), ("offset", 4, 1, 0.0),
                 ("phasing", 5, 1, 0.0)]
 CHASER_PARAMS = [("one_way", 10, 2, 1), ("fading", 11, 2, 0), ("pixels_on", 12, 0, 1)]
-# Chaser #2 hat nur "Fading" (ID 10), Random hat eigene Parameter (aus Daslight gespeichert, 2026-11-11).
-# Achtung: falsche Parameter-IDs (z.B. #1-Parameter bei #2) lassen Daslight beim Laden abstürzen.
+# Chaser #2 only has "Fading" (ID 10), Random has its own parameters (saved from Daslight, 2026-11-11).
+# Caution: wrong parameter IDs (e.g. #1 parameters on #2) make Daslight crash on load.
 CHASER_EFFECT_PARAMS = {
     "chaser2": [("fading", 10, 2, 1)],
     "chaser_random": [("fading", 11, 2, 0), ("pixels_on", 12, 0, 1), ("flash", 13, 1, 100.0),
                       ("random_sequence", 14, 0, 0), ("cycles", 15, 0, 1)],
 }
 
-# Generische Features (PRESET SSLFIXTURE="" SSLCHANNEL="-1" SSLPRESET=<code>) – gelten für jede Fixture,
-# die das Attribut hat. Codes aus Daslight gelernt.
-# (Daslight-UI "Live Edit" → FX-Knopf an den GENERIC-Features, 2026-11-11 gespeichert und ausgelesen)
+# Generic features (PRESET SSLFIXTURE="" SSLCHANNEL="-1" SSLPRESET=<code>) – apply to every fixture
+# that has the attribute. Codes learned from Daslight.
+# (Daslight UI "Live Edit" → FX button on the GENERIC features, saved and read back 2026-11-11)
 GENERIC_FEATURES = {"dimmer": 4, "intensity": 4, "pan": 63, "tilt": 64, "red": 65, "green": 66, "blue": 67,
                     "hue": 72, "saturation": 73}
-# Standard-Bereich je generischem Feature (Hue/Sat legt Daslight mit MIN -1 an)
+# Default range per generic feature (Daslight creates Hue/Sat with MIN -1)
 GENERIC_RANGE = {72: (-1.0, 1.0), 73: (-1.0, 1.0)}
 
 
@@ -159,7 +159,7 @@ def effect_name(rack_type: str | int, effect_id: str | int) -> str:
 
 
 def param_schema(gen: str, effect: str) -> list[tuple]:
-    """(Name, PARAM-ID, PARAM-TYPE, Standard) – ohne Palette/Punkte."""
+    """(name, PARAM ID, PARAM TYPE, default) – without palette/points."""
     if gen in ("color", "color_map"):
         base = [_GRAY, _TRANS] + ([_ROT] if gen == "color_map" else [])
         return base + PIXEL_PARAMS.get(effect, [])
@@ -170,7 +170,7 @@ def param_schema(gen: str, effect: str) -> list[tuple]:
     if gen == "chaser":
         return CHASER_EFFECT_PARAMS.get(effect, CHASER_PARAMS)
     if gen == "move":
-        return [("phasing", 2, 1, 0.0), ("symmetry", 3, 2, 0)]   # ID 3 heißt in Daslight "Symmetry"
+        return [("phasing", 2, 1, 0.0), ("symmetry", 3, 2, 0)]   # ID 3 is called "Symmetry" in Daslight
     return []
 
 
