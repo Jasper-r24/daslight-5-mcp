@@ -1,4 +1,4 @@
-"""Startpunkt für Claude Code / Claude Desktop: startet den Daslight-MCP-Server (stdio)."""
+"""Entry point for Claude Code / Claude Desktop: starts the Daslight MCP server (stdio)."""
 import sys
 from pathlib import Path
 

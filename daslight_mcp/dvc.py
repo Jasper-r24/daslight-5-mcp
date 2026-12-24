@@ -1,25 +1,25 @@
-"""Lesen und Schreiben von Daslight-5-Projektdateien (.dvc).
+"""Reading and writing Daslight 5 project files (.dvc).
 
-Aufbau einer .dvc-Datei (reverse engineered, Daslight 5, VERSIONFILE=2):
+Structure of a .dvc file (reverse engineered, Daslight 5, VERSIONFILE=2):
 
   <DLMFILE TYPE="Daslight" VERSION="5" ...>
     <CONFIGURATION .../>
-    <PATCHS DATA="..."/>        Patch: Qt-qCompress (4 Byte BE-Länge + zlib), base64.
-                                Enthält <PATCH><FIXTURES><SSLLIBRARY .../> <FIXTURE .../>...
-    <FIXTUREGROUPS>             Gruppen mit Fixture-UIDs
+    <PATCHS DATA="..."/>        Patch: Qt qCompress (4-byte BE length + zlib), base64.
+                                Contains <PATCH><FIXTURES><SSLLIBRARY .../> <FIXTURE .../>...
+    <FIXTUREGROUPS>             Groups with fixture UIDs
     <SCENES>
-      <BANK NAME NBSCENE>       Szenen-Bänke ("Spalten" im Live-Fenster)
+      <BANK NAME NBSCENE>       Scene banks ("columns" in the live window)
         <SCENE ...>
-          <FIXTUREDATAS NB>     statische Werte je Fixture (siehe FixtureData)
-          <RACKS>               Effekte (RACK TYPE 1/2/4/5/8) oder Steps (RACK TYPE 9)
-    <SHORTCUTS>                 Mappings: TYPE 0=Tastatur 1=MIDI 2=Touch 3=OSC 5=Interface-Taste
+          <FIXTUREDATAS NB>     static values per fixture (see FixtureData)
+          <RACKS>               Effects (RACK TYPE 1/2/4/5/8) or steps (RACK TYPE 9)
+    <SHORTCUTS>                 Mappings: TYPE 0=keyboard 1=MIDI 2=touch 3=OSC 5=interface key
     <TOUCH>, <DEVICES> ...
 
-FIXTUREDATA DATA = base64(zlib, Sync-Flush) von:
-  uint16 N, int16[N] DMX-Werte (-1 = Kanal nicht in der Szene),
-  uint32 Beams, pro Beam 13 x float16 Attribute + 1 Byte Flag.
-  Attribut-Index: 0 R, 1 G, 2 B, 5 Weiß, 8 Farbe gesetzt, 9 Pan, 10 Tilt, 11 Dimmer (-1 = leer).
-  Die Attribute sind ein Cache (2D-Ansicht / virtueller Dimmer) und werden hier aus den DMX-Werten berechnet.
+FIXTUREDATA DATA = base64(zlib, sync flush) of:
+  uint16 N, int16[N] DMX values (-1 = channel not in the scene),
+  uint32 beams, per beam 13 x float16 attributes + 1 byte flag.
+  Attribute index: 0 R, 1 G, 2 B, 5 white, 8 color set, 9 pan, 10 tilt, 11 dimmer (-1 = empty).
+  The attributes are a cache (2D view / virtual dimmer) and are computed here from the DMX values.
 """
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 # ---------------------------------------------------------------------------
-# Kanaltypen (SSLCHANNELTYPE) – aus der Daslight-Bibliothek abgeleitet
+# Channel types (SSLCHANNELTYPE) – derived from the Daslight library
 # ---------------------------------------------------------------------------
 CHANNEL_TYPES = {
     0: "generic", 1: "pan", 2: "tilt", 5: "color_wheel", 7: "dimmer", 8: "gobo",
@@ -46,7 +46,7 @@ CHANNEL_TYPES = {
     27: "blue", 31: "white", 37: "macro", 43: "warm_white", 44: "cold_white",
     45: "amber", 46: "uv",
 }
-# Alias -> Kanaltyp (für bequeme Werte-Angaben)
+# Alias -> channel type (for convenient value input)
 TYPE_ALIASES = {
     "dimmer": 7, "dim": 7, "intensity": 7, "red": 25, "r": 25, "rot": 25, "green": 26, "g": 26,
     "grün": 26, "gruen": 26, "blue": 27, "b": 27, "blau": 27, "white": 31, "w": 31, "weiß": 31,
@@ -57,7 +57,7 @@ TYPE_ALIASES = {
     "smoke": 24, "nebel": 24, "macro": 37,
 }
 FADE_TYPES = {1, 2, 9, 14, 16, 20, 25, 26, 27, 31, 43, 44, 45, 46}  # FLAG 0x80
-TIME_UNITS = 25  # Zeiten (Fade, Step-Wait) werden in 1/25 s gespeichert
+TIME_UNITS = 25  # times (fade, step wait) are stored in 1/25 s
 SHORTCUT_TYPES = {0: "keyboard", 1: "midi", 2: "touch", 3: "osc", 5: "interface"}
 ACTION_SCENE = "107"
 
@@ -91,7 +91,7 @@ def new_uid() -> str:
 
 
 # ---------------------------------------------------------------------------
-# Fixture-Typen und -Instanzen
+# Fixture types and instances
 # ---------------------------------------------------------------------------
 @dataclass
 class Preset:
@@ -113,7 +113,7 @@ class Channel:
     index: int
     name: str
     type: int
-    beams: list[int]          # leer = gilt für alle Beams
+    beams: list[int]          # empty = applies to all beams
     presets: list[Preset]
     flag: int = 0
 
@@ -144,19 +144,20 @@ def parse_color(s: str) -> tuple[int, int, int]:
         "weiss": "#ffffff", "white": "#ffffff", "gelb": "#ffff00", "yellow": "#ffff00",
         "orange": "#ff8000", "lila": "#8000ff", "purple": "#8000ff", "violett": "#8000ff",
         "pink": "#ff00c0", "magenta": "#ff00ff", "cyan": "#00ffff", "türkis": "#00ffc0",
-        "warmweiß": "#ffc080", "warmweiss": "#ffc080", "schwarz": "#000000", "black": "#000000",
+        "turquoise": "#00ffc0", "violet": "#8000ff", "warmweiß": "#ffc080", "warmweiss": "#ffc080",
+        "warmwhite": "#ffc080", "warm white": "#ffc080", "schwarz": "#000000", "black": "#000000",
     }
     s = named.get(s.strip().lower(), s.strip())
     m = re.fullmatch(r"#?([0-9a-fA-F]{6})", s)
     if not m:
-        raise DvcError(f"Unbekannte Farbe '{s}' (erwartet #RRGGBB oder Name wie rot/blau/orange)")
+        raise DvcError(f"Unknown color '{s}' (expected #RRGGBB or a name like red/blue/orange)")
     v = int(m.group(1), 16)
     return (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF
 
 
 @dataclass
 class FixtureType:
-    library_name: str            # z.B. "Eurolite/LED THA-250F COB Theater Spot.ssl2"
+    library_name: str            # e.g. "Eurolite/LED THA-250F COB Theater Spot.ssl2"
     uid: str                     # SSLFIXUID
     channels: list[Channel]
     n_beams: int
@@ -197,11 +198,11 @@ def _parse_fixture_type(lib: ET.Element) -> FixtureType:
 class Fixture:
     uid: str
     name: str
-    address: int        # 1-basiert
-    universe: int       # 1-basiert
+    address: int        # 1-based
+    universe: int       # 1-based
     ftype: FixtureType
     element: ET.Element
-    number: int = 0     # laufende Nummer (sortiert nach Universum/Adresse), 1-basiert
+    number: int = 0     # sequential number (sorted by universe/address), 1-based
 
     @property
     def ref(self) -> str:
@@ -218,7 +219,7 @@ class Fixture:
 
 
 # ---------------------------------------------------------------------------
-# FIXTUREDATA-Codec
+# FIXTUREDATA codec
 # ---------------------------------------------------------------------------
 def decode_fixture_data(data_b64: str) -> list[int]:
     raw = _zinflate(base64.b64decode(data_b64))
@@ -238,7 +239,7 @@ def _norm16(vals: list[int]) -> float | None:
 def encode_fixture_data(ftype: FixtureType, values: list[int]) -> str:
     n = ftype.n_channels
     if len(values) != n:
-        raise DvcError(f"{ftype.library_name}: {len(values)} Werte statt {n}")
+        raise DvcError(f"{ftype.library_name}: {len(values)} values instead of {n}")
     out = struct.pack(">H", n) + struct.pack(f">{n}h", *values)
     out += struct.pack(">I", ftype.n_beams)
     has_dimmer_channel = bool(ftype.channels_of_type(7))
@@ -274,7 +275,7 @@ def encode_fixture_data(ftype: FixtureType, values: list[int]) -> str:
             attrs[11] = _norm16(by_type[7])
         elif not has_dimmer_channel and colour_set:
             attrs[11] = max(by_type.get(t, [0])[0] for t in (25, 26, 27, 31)) / 255.0
-        flag = 0  # UI-Zustand, von Daslight selbst nicht konsistent gesetzt
+        flag = 0  # UI state, not set consistently by Daslight itself
         attrs = [-1.0 if a is None else float(a) for a in attrs]
         out += struct.pack(">13e", *attrs) + bytes([flag])
     return base64.b64encode(_zdeflate_sync(out)).decode()
@@ -287,18 +288,18 @@ def _flags_for(ftype: FixtureType) -> tuple[str, str]:
 
 
 # ---------------------------------------------------------------------------
-# Projekt
+# Project
 # ---------------------------------------------------------------------------
 class Project:
     def __init__(self, path: str | Path):
         self.path = Path(path)
         if not self.path.exists():
-            raise DvcError(f"Datei nicht gefunden: {self.path}")
+            raise DvcError(f"File not found: {self.path}")
         text = self.path.read_text(encoding="utf-8")
         self._leading = text[: len(text) - len(text.lstrip())]
         self.root = ET.fromstring(text.strip())
         if self.root.tag != "DLMFILE":
-            raise DvcError("Keine Daslight-Projektdatei (DLMFILE fehlt)")
+            raise DvcError("Not a Daslight project file (DLMFILE missing)")
         self._patch_dirty = False
         self._load_patch()
 
@@ -340,7 +341,7 @@ class Project:
             self.root.insert(1, pe)
         pe.set("DATA", base64.b64encode(blob).decode())
 
-    # ---------------- Gruppen ----------------
+    # ---------------- Groups ----------------
     def groups(self) -> list[ET.Element]:
         g = self.root.find("FIXTUREGROUPS")
         return [] if g is None else g.findall("FIXTUREGROUP")
@@ -349,12 +350,12 @@ class Project:
         return [self.by_uid[f.get("DASUID")] for f in grp.findall("FIXTURES/FIXTURE")
                 if f.get("DASUID") in self.by_uid]
 
-    # ---------------- Fixture-Auflösung ----------------
+    # ---------------- Fixture resolution ----------------
     def resolve_fixtures(self, ref: str) -> list[Fixture]:
-        """Fixture-Referenz auflösen.
+        """Resolve a fixture reference.
 
-        "#3" = Fixture Nr. 3, "#3-6" = Bereich, "1.25"/"@25" = Universum.Adresse,
-        UID, Gruppenname, Fixture-Name (alle gleichnamigen), "*"/"alle" = alle.
+        "#3" = fixture no. 3, "#3-6" = range, "1.25"/"@25" = universe.address,
+        UID, group name, fixture name (all with the same name), "*"/"all"/"alle" = all.
         """
         r = ref.strip()
         if r.lower() in ("*", "all", "alle"):
@@ -383,9 +384,9 @@ class Project:
         res = [f for f in self.fixtures if low in f.name.lower()]
         if res:
             return res
-        raise DvcError(f"Keine Fixture/Gruppe gefunden für '{ref}'. Nutze list_fixtures/list_groups.")
+        raise DvcError(f"No fixture/group found for '{ref}'. Use list_fixtures/list_groups.")
 
-    # ---------------- Bänke & Szenen ----------------
+    # ---------------- Banks & scenes ----------------
     def scenes_root(self) -> ET.Element:
         s = self.root.find("SCENES")
         if s is None:
@@ -404,7 +405,7 @@ class Project:
         for b in banks:
             if b.get("NAME", "").lower() == str(ref).strip().lower() or b.get("DASUID") == ref:
                 return b
-        raise DvcError(f"Bank '{ref}' nicht gefunden. Vorhanden: {[b.get('NAME') for b in banks]}")
+        raise DvcError(f"Bank '{ref}' not found. Available: {[b.get('NAME') for b in banks]}")
 
     def all_scenes(self) -> list[tuple[ET.Element, ET.Element]]:
         return [(b, s) for b in self.banks() for s in b.findall("SCENE")]
@@ -429,18 +430,18 @@ class Project:
         if len(exact) == 1:
             return exact[0]
         if len(exact) > 1:
-            raise DvcError(f"Szenenname '{ref}' ist mehrdeutig – Bank angeben oder 'Bank.Szene' (z.B. 2.3) nutzen.")
+            raise DvcError(f"Scene name '{ref}' is ambiguous – specify the bank or use 'bank.scene' (e.g. 2.3).")
         part = [(b, s) for b, s in cands if r.lower() in s.get("NAME", "").lower()]
         if len(part) == 1:
             return part[0]
-        raise DvcError(f"Szene '{ref}' nicht gefunden" + (" (mehrdeutig)" if part else ""))
+        raise DvcError(f"Scene '{ref}' not found" + (" (ambiguous)" if part else ""))
 
     def scene_index(self, scene: ET.Element) -> tuple[int, int]:
         for bi, b in enumerate(self.banks()):
             for si, s in enumerate(b.findall("SCENE")):
                 if s is scene:
                     return bi, si
-        raise DvcError("Szene nicht im Projekt")
+        raise DvcError("Scene not in project")
 
     def _fix_bank_counts(self) -> None:
         for b in self.banks():
@@ -448,7 +449,7 @@ class Project:
         self._reindex_shortcuts()
 
     def _reindex_shortcuts(self) -> None:
-        """TARGETINDEX = Bank*1000 + Szene für alle Szenen-Aktionen neu berechnen."""
+        """Recompute TARGETINDEX = bank*1000 + scene for all scene actions."""
         idx = {}
         for bi, b in enumerate(self.banks()):
             for si, s in enumerate(b.findall("SCENE")):
@@ -464,9 +465,9 @@ class Project:
             if t in idx:
                 act.set("TARGETINDEX", str(idx[t]))
             elif t:
-                sc.remove(short)  # Szene gelöscht -> Mapping entfernen
+                sc.remove(short)  # scene deleted -> remove mapping
 
-    # ---------------- Szenenwerte ----------------
+    # ---------------- Scene values ----------------
     def scene_values(self, scene: ET.Element, step: ET.Element | None = None) -> dict[str, list[int]]:
         holder = step if step is not None else scene
         fds = holder.find("FIXTUREDATAS")
@@ -491,19 +492,19 @@ class Project:
             f = self.by_uid[uid]
             old = previous.get(uid)
             if old is not None and decode_fixture_data(old) == list(vals):
-                data = old  # unverändert -> Originaldaten (inkl. Farbwähler-Zustand) behalten
+                data = old  # unchanged -> keep original data (incl. color picker state)
             else:
                 data = encode_fixture_data(f.ftype, vals)
             ET.SubElement(fds, "FIXTUREDATA", {"FIXTURE": uid, "DATA": data})
         fds.set("NB", str(len(fds)))
 
     def apply_spec(self, base: dict[str, list[int]], spec: dict[str, dict[str, Any]]) -> dict[str, list[int]]:
-        """Werte-Spezifikation anwenden.
+        """Apply a value specification.
 
-        spec = {"Bühne": {"dimmer": "100%", "color": "#ff8800"}, "#3": {"Focus": 200}, ...}
-        Schlüssel: Kanalname, Kanaltyp-Alias (dimmer, red, pan, zoom, ...), "color"/"farbe",
-        "preset:<Kanal>" oder Kanalname mit Presetname als Wert (z.B. "Color Wheel": "Red").
-        Werte: 0-255, "50%", Presetname, null/"off"/-1 = Kanal aus der Szene entfernen.
+        spec = {"Stage": {"dimmer": "100%", "color": "#ff8800"}, "#3": {"Focus": 200}, ...}
+        Keys: channel name, channel type alias (dimmer, red, pan, zoom, ...), "color"/"farbe",
+        "preset:<channel>" or channel name with preset name as value (e.g. "Color Wheel": "Red").
+        Values: 0-255, "50%", preset name, null/"off"/-1 = remove the channel from the scene.
         """
         out = {k: list(v) for k, v in base.items()}
         for ref, chans in spec.items():
@@ -526,8 +527,8 @@ class Project:
         return None
 
     def _auto_open_shutter(self, fx: Fixture, vals: list[int]) -> None:
-        """Wird ein Dimmer > 0 gesetzt und ist der Shutter der Fixture in der Szene noch leer,
-        den Shutter auf "offen" stellen (sonst bleiben z.B. Theaterspots/Moving Heads dunkel)."""
+        """If a dimmer > 0 is set and the fixture's shutter is still empty in the scene,
+        set the shutter to "open" (otherwise e.g. theater spots/moving heads stay dark)."""
         ft = fx.ftype
         dims = ft.channels_of_type(7)
         lit = any(vals[c.index] > 0 for c in dims)
@@ -539,8 +540,8 @@ class Project:
             if vals[c.index] == -1:
                 p = self.open_preset(c)
                 if p is not None:
-                    # "Strobe off"-Bereiche immer mit dem kleinsten Wert (z.B. Vorhang-Pars: 0-10,
-                    # Default 10 strobt am echten Gerät schon)
+                    # always use the smallest value for "Strobe off" ranges (e.g. curtain pars: 0-10,
+                    # default 10 already strobes on the real device)
                     off = p.name.strip().lower() in ("strobe off", "nofunction", "no function")
                     vals[c.index] = p.start if off else p.default
 
@@ -555,7 +556,7 @@ class Project:
                     vals[c.index] = v
                     done = True
             if done:
-                # Weiß-Kanäle nur bei echtem Weiß nutzen
+                # only use white channels for true white
                 for c in ft.channels_of_type(31):
                     vals[c.index] = min(r, g, b) if (r == g == b) else 0
                 for t in (45, 46):
@@ -576,18 +577,18 @@ class Project:
                     vals[wheels[0].index] = best[1].default
                     return
             ww, cw = ft.channels_of_type(43), ft.channels_of_type(44)
-            if ww or cw:  # nur Weißtöne – grob nach Wärme
+            if ww or cw:  # white tones only – roughly by warmth
                 warm = 255 if r >= b else int(255 * r / max(b, 1))
                 cold = 255 if b >= r else int(255 * b / max(r, 1))
                 for c in ww: vals[c.index] = warm
                 for c in cw: vals[c.index] = cold
                 return
-            return  # Fixture ohne Farbe -> ignorieren
+            return  # fixture without color -> ignore
         targets: list[Channel] = [c for c in ft.channels if c.name.lower() == k]
         if not targets and k in TYPE_ALIASES:
             targets = ft.channels_of_type(TYPE_ALIASES[k])
             if TYPE_ALIASES[k] in (1, 2, 7) and len(targets) == 2 and isinstance(val, (int, float, str)):
-                # 16-bit: grob+fein
+                # 16-bit: coarse + fine
                 v = self._parse_value(targets[0], val)
                 if v == -1:
                     vals[targets[0].index] = vals[targets[1].index] = -1
@@ -598,7 +599,7 @@ class Project:
         if not targets:
             targets = [c for c in ft.channels if k in c.name.lower()]
         if not targets:
-            return  # Kanal gibt es bei dieser Fixture nicht -> still ignorieren (Gruppen!)
+            return  # this fixture has no such channel -> silently ignore (groups!)
         for c in targets:
             vals[c.index] = self._parse_value(c, val)
 
@@ -626,15 +627,15 @@ class Project:
         p = c.preset_by_name(s)
         if p:
             return p.default
-        raise DvcError(f"Wert '{val}' für Kanal '{c.name}' unbekannt. Presets: {[p.name for p in c.presets]}")
+        raise DvcError(f"Value '{val}' for channel '{c.name}' unknown. Presets: {[p.name for p in c.presets]}")
 
-    # ---------------- Szenen anlegen / ändern ----------------
+    # ---------------- Create / modify scenes ----------------
     def add_bank(self, name: str, color: str | None = None) -> ET.Element:
         n = len(self.banks())
         b = ET.SubElement(self.scenes_root(), "BANK", {
             "DASUID": new_uid(), "NAME": name, "COLOR": color or BANK_COLORS[n % len(BANK_COLORS)],
             "COLLAPSED": "0", "PAUSED": "0", "HIDDEN": "0", "NBSCENE": "0"})
-        # DAS_SELECTIONS muss am Ende von SCENES bleiben
+        # DAS_SELECTIONS must stay at the end of SCENES
         sel = self.scenes_root().find("DAS_SELECTIONS")
         if sel is not None:
             self.scenes_root().remove(sel)
@@ -662,7 +663,7 @@ class Project:
         return sc
 
     def set_steps(self, scene: ET.Element, steps: list[tuple[dict[str, list[int]], float, float]]) -> None:
-        """Steps setzen: Liste von (Werte, Wartezeit s, Überblendzeit s). Einheit in der Datei: 1/25 s."""
+        """Set steps: list of (values, wait time s, fade time s). Unit in the file: 1/25 s."""
         racks = scene.find("RACKS")
         if racks is None:
             racks = ET.SubElement(scene, "RACKS")
@@ -687,10 +688,10 @@ class Project:
     def add_move_effect(self, scene: ET.Element, fixtures: list[Fixture], shape: str,
                         points: list[tuple[float, float]], phasing: float = 0.0, reverse: bool = False,
                         duration_ms: int = 5000) -> ET.Element:
-        """Move FX (Effektgenerator "MOVE FX") an eine Szene hängen – Format wie von Daslight selbst gespeichert:
-        RACK TYPE=4 > EFFECT TYPE=4 ID=<Form> DURATION > PARAMS: ID1 Punkte (Pan/Tilt 0..1), ID2 Phasing (0..1),
-        ID3 Richtung (0/1) > BEAMS in Phasing-Reihenfolge (IDSELECTION 1..n).
-        Kreis: 4 Punkte (links, unten, rechts, oben); Linie: 2 Punkte; Kurve/Polygon: beliebig viele."""
+        """Attach Move FX (effect generator "MOVE FX") to a scene – format as saved by Daslight itself:
+        RACK TYPE=4 > EFFECT TYPE=4 ID=<shape> DURATION > PARAMS: ID1 points (pan/tilt 0..1), ID2 phasing (0..1),
+        ID3 direction (0/1) > BEAMS in phasing order (IDSELECTION 1..n).
+        Circle: 4 points (left, bottom, right, top); line: 2 points; curve/polygon: any number."""
         sid = self.MOVE_SHAPES.get(shape, shape)
         racks = scene.find("RACKS")
         if racks is None:
@@ -710,8 +711,8 @@ class Project:
         return rack
 
     def beam_list(self, fixtures: list[Fixture], beams: str | None = None) -> list[tuple[Fixture, int]]:
-        """(Fixture, Beam-Index) in Effekt-Reihenfolge. Multi-Beam-Geräte (CLS-4, Quad …) liefern jeden Beam
-        als eigenes Pixel. beams="first" = nur Beam 0 je Gerät."""
+        """(fixture, beam index) in effect order. Multi-beam devices (CLS-4, Quad …) yield each beam
+        as its own pixel. beams="first" = only beam 0 per device."""
         out = []
         for f in fixtures:
             n = 1 if beams == "first" else f.ftype.n_beams
@@ -722,7 +723,7 @@ class Project:
                     params: list[tuple[int, int, Any]], beams: list[tuple[Fixture, int]],
                     features: list[dict] | None = None, mapping: dict | None = None,
                     duration_ms: int = 5000, expand: bool = True) -> ET.Element:
-        """Allgemeines FX-Rack anlegen (siehe fx.py). params: (PARAM-ID, PARAM-TYPE, Wert).
+        """Create a general FX rack (see fx.py). params: (PARAM ID, PARAM TYPE, value).
         features: [{"fixture_type": <SSLFIXUID>|"", "channel": idx|-1, "preset": n, "min": 0..1, "max": 0..1,
                     "beams": [(Fixture, beam), …]}]"""
         from . import fx as _fx
@@ -755,7 +756,7 @@ class Project:
         return rack
 
     def scene_duration(self, scene: ET.Element) -> float:
-        """Inhaltsdauer einer Szene in s (Step-Szene: Summe WAIT+FADE, Superszene: DURATION, statisch: 0)."""
+        """Content duration of a scene in s (step scene: sum of WAIT+FADE, super scene: DURATION, static: 0)."""
         tl = scene.find("RACKS/RACK[@TYPE='1']")
         if tl is not None:
             return int(tl.get("DURATION", "0")) / TIME_UNITS
@@ -764,12 +765,12 @@ class Project:
 
     def set_timeline(self, scene: ET.Element, tracks: list[list[dict]], duration: float,
                      grid_bpm: float = 120, grid_offset: int = 0) -> None:
-        """Superszene: Timeline-Rack (TYPE 1) setzen. Format aus einer in Daslight 5 gespeicherten Superszene:
-        RACK TYPE=1 DURATION (1/25 s) > TIMELINES > TIMELINE (je Spur) > BLOCKS > BLOCK.
-        BLOCK TYPE 1 = Szene (SCENEUUID), TYPE 2 = Audio (DASTLMEDIAPATH). START/END/FADEIN/FADEOUT in ms,
-        POSITION = Startversatz im Inhalt (ms).
-        tracks: je Spur Liste von Blöcken {"kind": "scene"|"audio", "name", "start", "end", "fade_in",
-        "fade_out", "scene_uid" | "path", "bpm", "loop", "conform"} (Zeiten in s)."""
+        """Super scene: set the timeline rack (TYPE 1). Format from a super scene saved in Daslight 5:
+        RACK TYPE=1 DURATION (1/25 s) > TIMELINES > TIMELINE (per track) > BLOCKS > BLOCK.
+        BLOCK TYPE 1 = scene (SCENEUUID), TYPE 2 = audio (DASTLMEDIAPATH). START/END/FADEIN/FADEOUT in ms,
+        POSITION = start offset within the content (ms).
+        tracks: per track a list of blocks {"kind": "scene"|"audio", "name", "start", "end", "fade_in",
+        "fade_out", "scene_uid" | "path", "bpm", "loop", "conform"} (times in s)."""
         racks = scene.find("RACKS")
         if racks is None:
             racks = ET.SubElement(scene, "RACKS")
@@ -780,7 +781,7 @@ class Project:
                                              "GRID_OFFSET": str(grid_offset)})
         tls = ET.SubElement(rack, "TIMELINES")
         ms = lambda s: str(int(round(float(s) * 1000)))  # noqa: E731
-        for i, blocks in enumerate(list(tracks) + [[]]):     # Daslight hängt immer eine leere Spur an
+        for i, blocks in enumerate(list(tracks) + [[]]):     # Daslight always appends an empty track
             tl = ET.SubElement(tls, "TIMELINE", {"DASUID": new_uid(), "NAME": str(i), "INDEX": str(i),
                                                  "DASTLLOCKED": "0", "DASTLMUTED": "0", "DASTLFOLDED": "1"})
             bl = ET.SubElement(tl, "BLOCKS")
@@ -840,7 +841,7 @@ class Project:
         scene.set("COLOR", target_bank.get("COLOR", scene.get("COLOR")))
         self._fix_bank_counts()
 
-    # ---------------- Gruppen ----------------
+    # ---------------- Groups ----------------
     def add_group(self, name: str, fixtures: list[Fixture]) -> ET.Element:
         root = self.root.find("FIXTUREGROUPS")
         if root is None:
@@ -848,7 +849,7 @@ class Project:
             self.root.insert(2, root)
         for g in root.findall("FIXTUREGROUP"):
             if g.get("NAME", "").lower() == name.lower():
-                raise DvcError(f"Gruppe '{name}' existiert schon")
+                raise DvcError(f"Group '{name}' already exists")
         g = ET.SubElement(root, "FIXTUREGROUP", {
             "DASUID": new_uid(), "NAME": name, "TOGGLE_BLACKOUT": "0", "TOGGLE_STROBE": "0",
             "TOGGLE_FULL": "0", "TOGGLE_EXCLUSIVE_FULL": "0", "TOGGLE_FLASH": "0",
@@ -868,7 +869,7 @@ class Project:
         for f in fixtures:
             ET.SubElement(fx, "FIXTURE", {"DASUID": f.uid})
 
-    # ---------------- Patch ändern ----------------
+    # ---------------- Modify patch ----------------
     def add_fixtures(self, ftype_lib: ET.Element, name: str, universe: int, address: int,
                      count: int = 1, gap: int = 0) -> list[Fixture]:
         ft = _parse_fixture_type(ftype_lib)
@@ -892,10 +893,10 @@ class Project:
         for i in range(count):
             end = addr + ft.n_channels - 1
             if end > 512:
-                raise DvcError(f"Adresse {addr}+{ft.n_channels} passt nicht ins Universum")
+                raise DvcError(f"Address {addr}+{ft.n_channels} does not fit in the universe")
             for f in self.fixtures:
                 if f.universe == universe and not (end < f.address or addr > f.address + f.ftype.n_channels - 1):
-                    raise DvcError(f"Adresskonflikt: {universe}.{addr}-{end} überschneidet '{f.name}' {f.universe}.{f.address}")
+                    raise DvcError(f"Address conflict: {universe}.{addr}-{end} overlaps '{f.name}' {f.universe}.{f.address}")
             uid = new_uid()
             x, y = maxx + 60 + i * 40, 600
             el = ET.SubElement(grp, "FIXTURE", {
@@ -915,12 +916,12 @@ class Project:
     def readdress_fixture(self, fx: Fixture, universe: int, address: int) -> None:
         end = address + fx.ftype.n_channels - 1
         if end > 512 or address < 1:
-            raise DvcError("Adresse außerhalb 1-512")
+            raise DvcError("Address outside 1-512")
         for f in self.fixtures:
             if f is fx or f.universe != universe:
                 continue
             if not (end < f.address or address > f.address + f.ftype.n_channels - 1):
-                raise DvcError(f"Adresskonflikt mit '{f.name}' {f.universe}.{f.address}")
+                raise DvcError(f"Address conflict with '{f.name}' {f.universe}.{f.address}")
         fx.element.set("ADDRESS", str(address))
         fx.element.set("UNIVERS", str(universe))
         fx.address, fx.universe = address, universe
@@ -974,7 +975,7 @@ class Project:
         for s in list(sc.findall("SHORTCUT")):
             act, ev = s.find("ACTION"), s.find("EVENT")
             if s.get("TYPE") == str(kind) and ev is not None and ev.get("DATA") == event:
-                sc.remove(s)  # gleiches Event neu belegen
+                sc.remove(s)  # reassign the same event
         bi, si = self.scene_index(scene)
         s = ET.SubElement(sc, "SHORTCUT", {"TYPE": str(kind)})
         ET.SubElement(s, "EVENT", {"DATA": event})
@@ -1001,7 +1002,7 @@ class Project:
             sc.remove(s); n += 1
         return n
 
-    # ---------------- Speichern ----------------
+    # ---------------- Saving ----------------
     def save(self, path: str | Path | None = None, backup_dir: str | Path | None = None) -> Path | None:
         target = Path(path) if path else self.path
         bak = None
@@ -1022,7 +1023,7 @@ class Project:
         text = "\n" + ET.tostring(self.root, encoding="unicode") + "\n"
         tmp = target.with_suffix(target.suffix + ".tmp")
         tmp.write_text(text, encoding="utf-8")
-        # Selbsttest: neu einlesen, bevor die Originaldatei ersetzt wird
+        # self-test: re-read before the original file is replaced
         Project(tmp)
         tmp.replace(target)
         self.path = target
@@ -1030,7 +1031,7 @@ class Project:
 
 
 def library_types_from(paths: Iterable[Path]) -> dict[str, ET.Element]:
-    """Sammelt alle eingebetteten Fixture-Typen (SSLLIBRARY) aus Projektdateien."""
+    """Collects all embedded fixture types (SSLLIBRARY) from project files."""
     found: dict[str, ET.Element] = {}
     for p in paths:
         try:

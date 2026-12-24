@@ -1,4 +1,4 @@
-"""Live-Anbindung an das laufende Daslight 5: Prozess/Fenster, Screenshot, OSC."""
+"""Live connection to the running Daslight 5: process/window, screenshot, OSC."""
 from __future__ import annotations
 
 import configparser
@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 def _find_daslight_dir() -> Path:
-    """Daslight-Installationsordner: Umgebungsvariable DASLIGHT_DIR, sonst Registry / übliche Orte."""
+    """Daslight install folder: environment variable DASLIGHT_DIR, otherwise registry / common locations."""
     env = os.environ.get("DASLIGHT_DIR")
     if env:
         return Path(env)
@@ -70,7 +70,7 @@ except Exception:
         pass
 
 
-# ---------------------------------------------------------------- Prozess
+# ---------------------------------------------------------------- Process
 def daslight_pids() -> list[int]:
     out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq Daslight 5.exe", "/FO", "CSV", "/NH"],
                          capture_output=True, text=True, encoding="oem", errors="replace", creationflags=0x08000000).stdout
@@ -101,7 +101,7 @@ def _windows_of(pids: list[int]) -> list[tuple[int, str, tuple[int, int, int, in
             r = wt.RECT()
             user32.GetWindowRect(hwnd, ctypes.byref(r))
             w, h = r.right - r.left, r.bottom - r.top
-            if (w > 50 and h > 50) or user32.IsIconic(hwnd):   # minimiert: Rechteck winzig bei -32000
+            if (w > 50 and h > 50) or user32.IsIconic(hwnd):   # minimized: rectangle tiny at -32000
                 res.append((hwnd, buf.value, (r.left, r.top, r.right, r.bottom)))
         return True
 
@@ -129,7 +129,7 @@ def _norm(p: str | Path) -> str:
 
 
 def current_project() -> str | None:
-    """Zuletzt in Daslight geöffnetes Projekt (erster Eintrag der Recent-Liste)."""
+    """Project most recently opened in Daslight (first entry of the recent list)."""
     rf = recent_files()
     return rf[0] if rf else None
 
@@ -143,14 +143,14 @@ def project_open_in_daslight(project_path: Path) -> bool:
 
 def launch(project: Path | None = None) -> str:
     if not DASLIGHT_EXE.exists():
-        raise RuntimeError(f"Daslight nicht gefunden: {DASLIGHT_EXE}")
+        raise RuntimeError(f"Daslight not found: {DASLIGHT_EXE}")
     args = [str(DASLIGHT_EXE)] + ([str(project)] if project else [])
     subprocess.Popen(args, cwd=str(DASLIGHT_DIR))
     for _ in range(60):
         time.sleep(0.5)
         if daslight_windows():
             break
-    return "gestartet"
+    return "started"
 
 
 def _press_enter_on(hwnd: int) -> None:
@@ -163,10 +163,10 @@ def _press_enter_on(hwnd: int) -> None:
 
 
 def confirm_interface_dialog(wait: float = 25) -> str:
-    """Nach dem Start erscheint "Connected interface – DVC GOLD" mit Knopf "Start" (Standardknopf).
-    Wartet bis Daslight geladen ist und bestätigt mit Enter. Rückgabe: Liste der Fenstertitel danach."""
-    # Der Dialog ist ein eigenes, rahmenloses Fenster (Titel ebenfalls "Daslight 5", ca. 750x700 px).
-    # "Start" liegt mittig bei ~47,7 % der Höhe; Klick per Fenster-Nachricht (keine echte Maus).
+    """After launch, the dialog "Connected interface – DVC GOLD" appears with the button "Start" (default button).
+    Waits until Daslight has loaded and confirms with Enter. Returns: list of window titles afterwards."""
+    # The dialog is its own borderless window (title also "Daslight 5", approx. 750x700 px).
+    # "Start" sits centered at ~47.7 % of the height; click via window message (no real mouse).
     WM_LBUTTONDOWN, WM_LBUTTONUP, MK_LBUTTON = 0x0201, 0x0202, 0x0001
     t0 = time.time()
     while True:
@@ -178,22 +178,22 @@ def confirm_interface_dialog(wait: float = 25) -> str:
             l, t, r, b = dlg[0]["rect"]
             x, y = (r - l) // 2, int((b - t) * 0.477)
             lp = (y << 16) | x
-            time.sleep(2)                       # Dialog erst fertig aufbauen lassen
-            for _ in range(10):                 # notfalls mehrmals klicken, bis er zu ist
+            time.sleep(2)                       # let the dialog finish building first
+            for _ in range(10):                 # click repeatedly if necessary until it is closed
                 user32.PostMessageW(h, WM_LBUTTONDOWN, MK_LBUTTON, lp)
                 user32.PostMessageW(h, WM_LBUTTONUP, 0, lp)
                 time.sleep(1.5)
                 if not any(w["hwnd"] == h for w in daslight_windows()):
-                    return "Start geklickt"
-            return "Start geklickt (Dialog noch offen!)"
+                    return "Start clicked"
+            return "Start clicked (dialog still open!)"
         if time.time() - t0 > wait:
-            return "kein Interface-Dialog gefunden"
+            return "no interface dialog found"
         time.sleep(1)
 
 
 def close_window(confirm_quit: bool = True, timeout: float = 15) -> str:
-    """Daslight beenden (ohne zu speichern). Bestätigt den Dialog "Some scenes are playing" (QUIT).
-    Rückgabe: "closed", "not_running" oder "dialog:<Titel>" bei einem unbekannten Dialog."""
+    """Quit Daslight (without saving). Confirms the dialog "Some scenes are playing" (QUIT).
+    Returns: "closed", "not_running" or "dialog:<title>" for an unknown dialog."""
     wins = daslight_windows()
     if not wins:
         return "not_running"
@@ -213,8 +213,8 @@ def close_window(confirm_quit: bool = True, timeout: float = 15) -> str:
                 _press_enter_on(w["hwnd"])
                 pressed.add(w["hwnd"])
             elif w["title"].upper().startswith("SAVE") and confirm_quit and w["hwnd"] not in pressed:
-                # "Save modifications to project?" → NIEMALS speichern (würde Datei-Änderungen
-                # überschreiben): Knopf "NO" (rechts der Mitte, unten) per Fenster-Nachricht klicken.
+                # "Save modifications to project?" → NEVER save (would overwrite file
+                # changes): click the "NO" button (right of center, bottom) via window message.
                 l, t, r, b = w["rect"]
                 x, y = int((r - l) * 0.679), int((b - t) * 0.82)
                 lp = (y << 16) | x
@@ -234,7 +234,7 @@ def bring_to_front() -> bool:
     SW_RESTORE = 9
     if user32.IsIconic(h):
         user32.ShowWindow(h, SW_RESTORE)
-    # Fokus-Diebstahl-Sperre umgehen: ALT kurz drücken
+    # bypass the focus-stealing lock: briefly press ALT
     user32.keybd_event(0x12, 0, 0, 0)
     user32.SetForegroundWindow(h)
     user32.keybd_event(0x12, 0, 2, 0)
@@ -243,8 +243,8 @@ def bring_to_front() -> bool:
 
 
 def save_project(project_path: Path, timeout: float = 15) -> str:
-    """Projekt in Daslight speichern (Strg+S an das Hauptfenster) und warten, bis die Datei neu geschrieben ist.
-    Rückgabe: "saved", "unchanged" (Datei nicht neu geschrieben – evtl. nichts zu speichern) oder "dialog:<Titel>"."""
+    """Save the project in Daslight (Ctrl+S to the main window) and wait until the file has been rewritten.
+    Returns: "saved", "unchanged" (file not rewritten – maybe nothing to save) or "dialog:<title>"."""
     if not daslight_windows():
         return "not_running"
     before = project_path.stat().st_mtime if project_path.exists() else 0
@@ -261,7 +261,7 @@ def save_project(project_path: Path, timeout: float = 15) -> str:
     while time.time() - t0 < timeout:
         time.sleep(0.5)
         if project_path.exists() and project_path.stat().st_mtime != before:
-            time.sleep(1.0)   # fertig schreiben lassen
+            time.sleep(1.0)   # let it finish writing
             return "saved"
         others = [w for w in daslight_windows() if w["title"] != "Daslight 5"]
         if others:
@@ -273,7 +273,7 @@ def screenshot(max_width: int = 1600, front: bool = True, window_index: int = 0)
     from PIL import ImageGrab
     wins = daslight_windows()
     if not wins:
-        raise RuntimeError("Daslight läuft nicht oder hat kein sichtbares Fenster.")
+        raise RuntimeError("Daslight is not running or has no visible window.")
     if front:
         bring_to_front()
         wins = daslight_windows()
@@ -287,7 +287,7 @@ def screenshot(max_width: int = 1600, front: bool = True, window_index: int = 0)
     return buf.getvalue()
 
 
-# ---------------------------------------------------------------- Einstellungen
+# ---------------------------------------------------------------- Settings
 def _read_ini() -> configparser.ConfigParser:
     cp = configparser.ConfigParser(interpolation=None, strict=False)
     cp.optionxform = str

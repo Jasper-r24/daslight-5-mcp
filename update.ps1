@@ -1,6 +1,6 @@
-﻿# Holt die neueste Version des Servers von GitHub und aktualisiert die Python-Pakete.
+﻿# Pulls the latest version of the server from GitHub and updates the Python packages.
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 git pull --ff-only
 & (Join-Path $PSScriptRoot ".venv\Scripts\python.exe") -m pip install -r requirements.txt --quiet
-Write-Host "Aktualisiert. Claude Code neu starten, damit der Server neu geladen wird." -ForegroundColor Green
+Write-Host "Updated. Restart Claude Code so the server is reloaded." -ForegroundColor Green
